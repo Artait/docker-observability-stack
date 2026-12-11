@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+// Modified from https://github.com/grafana/alloy-scenarios/tree/main/docker-monitoring.
+// See LICENSE and NOTICE for upstream attribution.
+prometheus.exporter.unix "host" {
+  procfs_path = "/host/proc"
+  sysfs_path = "/sys"
+  rootfs_path = "/rootfs"
+  disable_collectors = ["arp", "netdev", "netstat", "sockstat", "softnet", "udp_queues"]
+}
+
+prometheus.exporter.unix "host_network" {
+  procfs_path = "/host-network"
+  set_collectors = ["netdev", "netstat", "sockstat", "udp_queues"]
+}
+
+discovery.relabel "host" {
+  targets = prometheus.exporter.unix.host.targets
+  rule {
+    target_label = "instance"
+    replacement = sys.env("TELEMETRY_INSTANCE")
+  }
+}
+
+discovery.relabel "host_network" {
+  targets = prometheus.exporter.unix.host_network.targets
+  rule {
+    target_label = "instance"
+    replacement = sys.env("TELEMETRY_INSTANCE")
+  }
+  rule {
+    target_label = "job"
+    replacement = "node-network"
+  }
+}
+
+prometheus.scrape "host" {
+  targets = discovery.relabel.host.output
+  job_name = "node"
+  scrape_interval = "15s"
+  forward_to = [prometheus.remote_write.central.receiver]
+}
+
+prometheus.scrape "host_network" {
+  targets = discovery.relabel.host_network.output
+  job_name = "node-network"
+  scrape_interval = "15s"
+  forward_to = [prometheus.remote_write.central.receiver]
+}
+
+prometheus.remote_write "central" {
+  external_labels = { monitoring_stack = sys.env("MONITORING_STACK_ID") }
+  endpoint {
+    url = "https://" + sys.env("TELEMETRY_SERVER") + "/api/v1/write"
+    tls_config {
+      ca_file   = "/etc/alloy/server-ca.crt"
+      cert_file = "/etc/alloy/agent.crt"
+      key_file  = "/etc/alloy/agent.key"
+    }
+  }
+}
+
+discovery.docker "local" {
+  host = "tcp://docker-api-proxy:2375"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "docker_logs" {
+  targets = discovery.docker.local.targets
+  // Avoid feedback loops when the log pipeline reports delivery failures.
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project", "__meta_docker_container_label_com_docker_compose_service"]
+    regex = sys.env("TELEMETRY_PROJECT") + ";(alloy|docker-api-proxy)"
+    action = "drop"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex = "/(.*)"
+    target_label = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label = "compose_project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label = "compose_service"
+  }
+}
+
+loki.source.docker "local" {
+  host = "tcp://docker-api-proxy:2375"
+  targets = discovery.relabel.docker_logs.output
+  labels = { job = "docker", instance = sys.env("TELEMETRY_INSTANCE") }
+  forward_to = [loki.write.central.receiver]
+}
+
+discovery.relabel "journal" {
+  targets = []
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label = "unit"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label = "level"
+  }
+}
+
+loki.source.journal "host" {
+  max_age = "24h"
+  labels = { job = "journal", instance = sys.env("TELEMETRY_INSTANCE") }
+  relabel_rules = discovery.relabel.journal.rules
+  forward_to = [loki.write.central.receiver]
+}
+
+loki.write "central" {
+  external_labels = { monitoring_stack = sys.env("MONITORING_STACK_ID") }
+  endpoint {
+    url = "https://" + sys.env("TELEMETRY_SERVER") + "/loki/api/v1/push"
+    tls_config {
+      ca_file   = "/etc/alloy/server-ca.crt"
+      cert_file = "/etc/alloy/agent.crt"
+      key_file  = "/etc/alloy/agent.key"
+    }
+  }
+}
+
+// Send Docker Exporter metrics through the same authenticated egress.
+prometheus.scrape "docker" {
+  targets = [{
+    __address__ = "docker-exporter:8080",
+    instance    = sys.env("TELEMETRY_INSTANCE"),
+    job         = "docker",
+  }]
+  scrape_interval = "15s"
+  forward_to = [prometheus.relabel.docker.receiver]
+}
+
+prometheus.relabel "docker" {
+  forward_to = [prometheus.remote_write.central.receiver]
+  rule {
+    source_labels = ["__name__"]
+    regex = "up|scrape_.*|docker_container_(state|exit_code|restarts_total|health|uptime_seconds|info|cpu_usage_seconds_total|memory_usage_bytes|memory_limit_bytes|fs_(reads|writes)_bytes_total|network_(receive|transmit)_bytes_total|pids_current)|docker_exporter_(scrape_duration_seconds|scrape_errors_total)"
+    action = "keep"
+  }
+}

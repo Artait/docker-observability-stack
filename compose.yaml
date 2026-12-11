@@ -1,0 +1,13 @@
+name: monitoring-stack
+include:
+  - collectors/compose.yaml
+  - storage/compose.yaml
+  - web/compose.yaml
+  - receiver/compose.yaml
+
+networks:
+  frontend: {}
+  telemetry:
+    internal: true
+  docker-api:
+    internal: true

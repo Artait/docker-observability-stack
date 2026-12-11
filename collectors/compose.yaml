@@ -1,0 +1,54 @@
+services:
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    hostname: "${TELEMETRY_INSTANCE:?set TELEMETRY_INSTANCE}"
+    # Alloy image owns its data parent directory as 473:473 (mode 0770).
+    group_add: ["473"]
+    environment:
+      ALLOY_DEPLOY_MODE: docker
+      MONITORING_STACK_ID: "${MONITORING_STACK_ID:?set MONITORING_STACK_ID}"
+      TELEMETRY_INSTANCE: "${TELEMETRY_INSTANCE:?set TELEMETRY_INSTANCE}"
+      TELEMETRY_PROJECT: "${COMPOSE_PROJECT_NAME:-monitoring-stack}"
+    command: [run, "--server.http.listen-addr=0.0.0.0:12345", --storage.path=/var/lib/alloy/data, /etc/alloy/config.alloy]
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data
+      - /:/rootfs:ro,rslave
+      - /proc:/host/proc:ro
+      - /proc/1/net:/host-network/net:ro
+      - /sys:/sys:ro
+      - /run/udev/data:/run/udev/data:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+    # Hide the host runtime directory inherited via the rootfs mount.
+    tmpfs:
+      - /rootfs/run:ro,nosuid,nodev,noexec
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [telemetry, docker-api]
+    depends_on: [docker-api-proxy, docker-exporter, prometheus, loki]
+  docker-api-proxy:
+    image: haproxy:3.2.28-alpine@sha256:6e68cf7542cc9e23f052ce6bf95af9d3373685fe1f766caa58a6620188f34099
+    restart: unless-stopped
+    group_add: ["${DOCKER_SOCKET_GID:?set DOCKER_SOCKET_GID in .env}"]
+    volumes:
+      - ./docker-api.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - /run/docker.sock:/run/docker.sock:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [docker-api]
+  docker-exporter:
+    image: ghcr.io/davidborzek/docker-exporter:v0.7.0@sha256:62824ac948a3c5555e92b2f5c319a2eac71f116a76ca3c3e345604943a349525
+    restart: unless-stopped
+    environment:
+      DOCKER_HOST: tcp://docker-api-proxy:2375
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [telemetry, docker-api]
+    depends_on: [docker-api-proxy]
+volumes:
+  alloy_data:

@@ -1,0 +1,18 @@
+Docker Observability Stack — monitoring-stack
+Integration and packaging: Maksym Pobihailenko
+
+This distribution contains modified Alloy configuration based on the
+Docker monitoring example from grafana/alloy-scenarios by Grafana Labs
+and its contributors, licensed under the Apache License, Version 2.0:
+  https://github.com/grafana/alloy-scenarios/tree/main/docker-monitoring
+  https://github.com/grafana/alloy-scenarios/blob/main/LICENSE
+
+The adapted files are collectors/config.alloy (central collector) and
+collector/config.alloy (remote template, shipped as config.alloy in a host ZIP).
+Changes include host and journald collection, the restricted Docker API proxy,
+Docker Exporter integration, labels, and endpoint and TLS configuration.
+
+The Compose files reference third-party container images. Those images are not
+included in the source archive or the generated collector ZIP. Their licenses,
+copyright notices, and any trademarks remain with their respective projects.
+See README.md for upstream license links and version references.

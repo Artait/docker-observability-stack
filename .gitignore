@@ -1,0 +1,25 @@
+# Local configuration
+.env
+.env.*
+!.env.example
+collector.env
+collector-*.env
+
+# Python cache
+__pycache__/
+
+# Secrets and generated PKI
+secrets/
+pki/
+tls/
+*.key
+*.pem
+*.crt
+*.csr
+*.p12
+*.pfx
+
+# Generated packages
+packages/
+*.tar.gz
+*.zip

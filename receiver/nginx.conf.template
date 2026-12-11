@@ -1,0 +1,29 @@
+log_format ingest '$remote_addr $request_method $uri $status upstream=$upstream_status mtls=$ssl_client_verify';
+server {
+    listen 8443 ssl;
+    server_name _;
+    ssl_certificate /etc/nginx/ingest-tls/server.crt;
+    ssl_certificate_key /etc/nginx/ingest-tls/server.key;
+    ssl_client_certificate /etc/nginx/ingest-tls/clients-ca.crt;
+    ssl_verify_client on;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+    if ($ssl_client_verify != SUCCESS) { return 403; }
+    allow ${INGEST_ALLOWED_CIDR};
+    deny all;
+    access_log /dev/stdout ingest;
+    client_max_body_size 16m;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    location = /api/v1/write {
+        if ($request_method != POST) { return 405; }
+        set $prometheus prometheus:9090;
+        proxy_pass http://$prometheus/api/v1/write;
+    }
+    location = /loki/api/v1/push {
+        if ($request_method != POST) { return 405; }
+        set $loki loki:3100;
+        proxy_pass http://$loki/loki/api/v1/push;
+    }
+    location / { return 404; }
+}

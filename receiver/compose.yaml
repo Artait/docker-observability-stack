@@ -1,0 +1,18 @@
+services:
+  telemetry-ingress:
+    profiles: [receiver]
+    image: nginx:1.31.10-alpine
+    restart: unless-stopped
+    ports:
+      - "${INGEST_BIND_IP:-127.0.0.1}:${INGEST_PORT:-9443}:8443"
+    environment:
+      INGEST_ALLOWED_CIDR: "${INGEST_ALLOWED_CIDR:-127.0.0.1/32}"
+      NGINX_ENVSUBST_FILTER: "^INGEST_"
+    volumes:
+      - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./tls:/etc/nginx/ingest-tls:ro
+    security_opt: ["no-new-privileges:true"]
+    networks: [ingest-edge, telemetry]
+    depends_on: [prometheus, loki]
+networks:
+  ingest-edge: {}

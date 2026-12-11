@@ -1,0 +1,45 @@
+services:
+  grafana:
+    image: grafana/grafana:13.3.2
+    restart: unless-stopped
+    environment:
+      GF_SERVER_ROOT_URL: "${GRAFANA_URL:?set GRAFANA_URL}"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_BASIC_ENABLED: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-admin-password
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_LOG_FILTERS: "search-manifest-watcher:error"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ../secrets/grafana-admin-password:/run/secrets/grafana-admin-password:ro
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [frontend, telemetry]
+  nginx:
+    image: nginx:1.31.10-alpine
+    restart: unless-stopped
+    ports: ["${GRAFANA_BIND_IP:-127.0.0.1}:${GRAFANA_PORT:-8443}:8443"]
+    environment:
+      GRAFANA_HOST: "${GRAFANA_HOST:?set GRAFANA_HOST}"
+      NGINX_ENVSUBST_FILTER: "^GRAFANA_HOST$"
+    volumes:
+      - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ../secrets/grafana.crt:/etc/nginx/tls/server.crt:ro
+      - ../secrets/grafana.key:/etc/nginx/tls/server.key:ro
+    security_opt: ["no-new-privileges:true"]
+    networks: [frontend]
+    depends_on:
+      grafana:
+        condition: service_healthy
+volumes:
+  grafana_data:
