@@ -156,14 +156,3 @@ Compose **references** separate container images. Neither the source archive nor
 - **HAProxy project:** [HAProxy — GPLv2 core, certain LGPL headers, and an OpenSSL exception](https://github.com/haproxy/haproxy/blob/master/LICENSE). See `LICENSE` and `doc/` in the [3.2.28 source archive](https://www.haproxy.org/download/3.2/src/haproxy-3.2.28.tar.gz).
 
 This is not an inventory of every library in the images. If you build, modify, or redistribute the images themselves, review the terms for those images and their dependencies separately.
-
-## Before publishing to GitHub
-
-If `monitoring-stack/` lives inside the `docker-observability-stack` repository, review the project files from the root of that existing repository:
-
-```bash
-git status --short -- monitoring-stack
-git add --dry-run -- monitoring-stack
-```
-
-Commit the Compose files, configuration, scripts, `.env.example`, `collector.env.example`, diagrams, `README.md`, `LICENSE`, and `NOTICE`. Do not commit live `.env` files, PKI state, keys, certificates, collector ZIPs, or volume data. After staging, run `git diff --cached --name-only -- monitoring-stack` and `git diff --cached --check`. `.gitignore` does not remove files already tracked by Git. If secrets were added in earlier commits, inspect the history and rotate any exposed keys before publishing.
