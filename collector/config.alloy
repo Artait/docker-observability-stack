@@ -47,6 +47,48 @@ prometheus.scrape "host_network" {
   forward_to = [prometheus.remote_write.central.receiver]
 }
 
+// Export process groups by kernel name. No PID, argument or thread labels.
+prometheus.exporter.process "host" {
+  procfs_path         = "/host/proc"
+  gather_smaps        = false
+  track_threads       = false
+  track_children      = false
+  remove_empty_groups = true
+
+  matcher {
+    name    = "{{.Comm}}"
+    cmdline = [".*"]
+  }
+}
+
+discovery.relabel "host_processes" {
+  targets = prometheus.exporter.process.host.targets
+  rule {
+    target_label = "instance"
+    replacement  = sys.env("TELEMETRY_INSTANCE")
+  }
+  rule {
+    target_label = "job"
+    replacement  = "node-processes"
+  }
+}
+
+prometheus.scrape "host_processes" {
+  targets         = discovery.relabel.host_processes.output
+  job_name        = "node-processes"
+  scrape_interval = "30s"
+  forward_to      = [prometheus.relabel.host_processes.receiver]
+}
+
+prometheus.relabel "host_processes" {
+  forward_to = [prometheus.remote_write.central.receiver]
+  rule {
+    source_labels = ["__name__", "memtype"]
+    regex         = "(up|namedprocess_namegroup_(cpu_seconds_total|num_procs));|namedprocess_namegroup_memory_bytes;resident"
+    action        = "keep"
+  }
+}
+
 prometheus.remote_write "central" {
   external_labels = { monitoring_stack = sys.env("MONITORING_STACK_ID") }
   endpoint {

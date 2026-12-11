@@ -8,7 +8,7 @@ The `monitoring-stack` project contains the central Compose deployment and a rem
 
 ## Architecture
 
-- **`storage/`**: `prometheus` stores metrics and `loki` stores logs. Their ports, `9090` and `3100`, are not published. **`web/`**: `nginx` accepts HTTPS and proxies to `grafana:3000`. Data sources and three dashboards are provisioned automatically.
+- **`storage/`**: `prometheus` stores metrics and `loki` stores logs. Their ports, `9090` and `3100`, are not published. **`web/`**: `nginx` accepts HTTPS and proxies to `grafana:3000`. Grafana provisions the data sources and dashboards automatically.
 - **`collectors/`**: the central `alloy` collects Linux metrics and Docker and journald logs. `docker-exporter` obtains Docker metrics through `docker-api-proxy` on the isolated Docker API network. Alloy writes to Prometheus and Loki over the internal `telemetry` network.
 - **`receiver/`** (Compose profile `receiver`): `telemetry-ingress` listens for HTTPS/mTLS on a private or VPN address, with host port `9443` mapping to container port `8443/tcp` by default. Only `POST /api/v1/write` → `prometheus:9090` and `POST /loki/api/v1/push` → `loki:3100` are accepted, and only from the allowed CIDR. Grafana uses a separate listener.
 - The remote package runs `alloy`, `docker-exporter`, and `docker-api-proxy` without publishing ports. The collector initiates the connection. `instance` and `monitoring_stack` are labels, not access controls: the certificate does not bind submitted labels to the collector's identity.
@@ -72,6 +72,21 @@ Open `GRAFANA_URL` and sign in as `admin`. The initial password is in `secrets/g
 curl --resolve monitoring.example.net:8443:127.0.0.1 \
   --cacert pki/ca/ca.crt https://monitoring.example.net:8443/api/health
 ```
+
+### Grafana dashboards
+
+Open **Dashboards → Monitoring**. The dashboards are provisioned from [`web/grafana/dashboards/`](web/grafana/dashboards/); make persistent edits in those JSON files rather than the Grafana UI.
+
+- [Docker & Host Overview](web/grafana/dashboards/docker-containers.json): host CPU, RAM, and root filesystem headroom; per-container CPU, RAM, network, block I/O, PIDs and state, plus Docker stdout/stderr. Container CPU is in logical cores; Docker API memory is raw usage, not working set.
+- [Linux Host Diagnostics](web/grafana/dashboards/linux-host.json): CPU modes and load, PSI, processes, RAM/swap, filesystem and inode usage, disk latency and throughput, and network throughput/errors. Filter the diagnostics by host, mount, disk or network interface. **Filesystem capacity by mount** combines mount point, backing device or logical volume, filesystem type, read/write mode, filesystem capacity, used and available bytes, and a colored fill bar that grows as available space falls (green below 80%, amber from 80%, red from 90%). `Used` subtracts all free blocks; `Available` excludes reserved space, so those columns need not add up to `Capacity`. The bar shows `100% − available %`, including reservations. PSI requires kernel support; idle disks have no latency sample.
+- [Linux System Journal](web/grafana/dashboards/linux-journal.json): counts by severity and busiest systemd units, with filters for host, unit, priority and literal text. Expand an entry to see its labels. Select **All** units to include entries without a unit label.
+- [Monitoring Health](web/grafana/dashboards/monitoring-health.json): scrape targets and Docker exporter errors.
+
+For example, choose **Host** and **Container** in Docker & Host Overview, then enter a known message fragment into **Log contains** and confirm with Enter. The filter is case-sensitive and affects only logs and log volume, not performance metrics. A container may serve metrics without producing stdout/stderr in the selected time range; the collector also intentionally excludes some internal services to avoid log feedback loops. Use the dashboard links to carry the selected host and time range into Linux diagnostics or the system journal.
+
+In Linux Host Diagnostics, **Top Processes** shows the top 10 active process groups by CPU (100% = one logical CPU; two-minute rate) and RSS, with historical charts. Alloy reads the existing read-only `/host/proc` mount every 30 seconds without extra capabilities or published ports. Names come from Linux `comm` (usually up to 15 visible characters); identical names are grouped across the host, including containers. Kernel threads, inaccessible or short-lived processes can be missing. Group RSS can count shared pages more than once; these are not unique physical-memory totals. PID, command-line arguments, thread names and `smaps` are not exported.
+
+Existing remote collectors do not update automatically. To enable their process panels, copy the updated [`collector/config.alloy`](collector/config.alloy) to the remote collector's existing directory as `config.alloy` (retain its `.env`, certificates and volumes), then run `docker compose run --rm --no-deps alloy validate /etc/alloy/config.alloy` and `docker compose up -d --no-deps --force-recreate alloy` there. In Grafana Explore, verify `up{job="node-processes",instance="collector-01"}` and `namedprocess_namegroup_memory_bytes{job="node-processes",instance="collector-01",memtype="resident"}`, substituting that collector's instance. CPU rates appear after multiple scrapes.
 
 ## 4. Build a ZIP and deploy a remote collector
 

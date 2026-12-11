@@ -1,0 +1,433 @@
+{
+  "uid": "linux-journal",
+  "title": "Linux System Journal",
+  "description": "Filter and read systemd journal events with counts by severity and systemd unit.",
+  "schemaVersion": 39,
+  "editable": false,
+  "graphTooltip": 1,
+  "timezone": "browser",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "tags": [
+    "observability",
+    "linux",
+    "logs"
+  ],
+  "links": [
+    {
+      "type": "link",
+      "title": "Linux diagnostics",
+      "url": "/d/linux-host/linux-host-diagnostics",
+      "includeVars": true,
+      "keepTime": true,
+      "icon": "dashboard",
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Docker & host overview",
+      "url": "/d/docker-containers/docker-and-host-overview",
+      "includeVars": true,
+      "keepTime": true,
+      "icon": "dashboard",
+      "targetBlank": false
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "instance",
+        "label": "Host",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "definition": "label_values({job=\"journal\"}, instance)",
+        "refresh": 2,
+        "sort": 1,
+        "query": "label_values({job=\"journal\"}, instance)",
+        "multi": false,
+        "includeAll": false,
+        "options": []
+      },
+      {
+        "type": "query",
+        "name": "unit",
+        "label": "Systemd unit",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "definition": "label_values({job=\"journal\",instance=~\"${instance:regex}\"}, unit)",
+        "refresh": 2,
+        "sort": 1,
+        "query": "label_values({job=\"journal\",instance=~\"${instance:regex}\"}, unit)",
+        "multi": false,
+        "includeAll": true,
+        "options": [],
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all",
+          "selected": true
+        }
+      },
+      {
+        "type": "query",
+        "name": "level",
+        "label": "Severity",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "definition": "label_values({job=\"journal\",instance=~\"${instance:regex}\"}, level)",
+        "refresh": 2,
+        "sort": 1,
+        "query": "label_values({job=\"journal\",instance=~\"${instance:regex}\"}, level)",
+        "multi": false,
+        "includeAll": true,
+        "options": [],
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all",
+          "selected": true
+        }
+      },
+      {
+        "type": "textbox",
+        "name": "search",
+        "label": "Log contains",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "01  /  Journal activity",
+      "gridPos": {
+        "x": 0,
+        "w": 24,
+        "y": 0,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Log volume by severity",
+      "gridPos": {
+        "x": 0,
+        "w": 16,
+        "y": 1,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"journal\",instance=~\"${instance:regex}\",unit=~\"${unit:regex}\",level=~\"${level:regex}\",level=~\"emerg|emergency|alert|crit|critical|err|error\"} |= ${search:doublequote} [1m]))",
+          "legendFormat": "Error & above",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"journal\",instance=~\"${instance:regex}\",unit=~\"${unit:regex}\",level=~\"${level:regex}\",level=~\"warning\"} |= ${search:doublequote} [1m]))",
+          "legendFormat": "Warning",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"journal\",instance=~\"${instance:regex}\",unit=~\"${unit:regex}\",level=~\"${level:regex}\",level=~\"notice|info\"} |= ${search:doublequote} [1m]))",
+          "legendFormat": "Notice / info",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"journal\",instance=~\"${instance:regex}\",unit=~\"${unit:regex}\",level=~\"${level:regex}\",level=~\"debug\"} |= ${search:doublequote} [1m]))",
+          "legendFormat": "Debug",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"journal\",instance=~\"${instance:regex}\",unit=~\"${unit:regex}\",level=~\"${level:regex}\",level=~\"\"} |= ${search:doublequote} [1m]))",
+          "legendFormat": "Unclassified",
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 48,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FFB357"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A58AF9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "E"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#56C5D0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "maxHeight": 300
+        }
+      },
+      "description": "Journal priority, not severity guessed from message text. One-minute rolling counts."
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Most active units",
+      "gridPos": {
+        "x": 16,
+        "w": 8,
+        "y": 1,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(5, sum by (unit) (count_over_time({job=\"journal\",instance=~\"${instance:regex}\",unit=~\"${unit:regex}\",level=~\"${level:regex}\",unit!=\"\"} |= ${search:doublequote} [5m])))",
+          "legendFormat": "{{unit}}",
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 17,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "maxHeight": 300
+        }
+      },
+      "description": "Top five units at each sample; five-minute rolling counts. Entries without a unit still appear in the log stream."
+    },
+    {
+      "id": 4,
+      "type": "row",
+      "title": "02  /  Systemd journal",
+      "gridPos": {
+        "x": 0,
+        "w": 24,
+        "y": 9,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "Journal entries",
+      "gridPos": {
+        "x": 0,
+        "w": 24,
+        "y": 10,
+        "h": 15
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"journal\",instance=~\"${instance:regex}\",unit=~\"${unit:regex}\",level=~\"${level:regex}\"} |= ${search:doublequote}",
+          "legendFormat": "",
+          "editorMode": "code",
+          "queryType": "range",
+          "maxLines": 300,
+          "direction": "backward"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none"
+      },
+      "description": "Log contains is a case-sensitive literal. Expand an entry for systemd unit and original journal priority; latest 300 matching entries per query."
+    }
+  ]
+}
